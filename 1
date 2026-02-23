@@ -1,0 +1,105 @@
+import telebot
+import time
+import random
+from threading import Thread
+from flask import Flask
+import os
+import json
+
+# --- إعدادات البوت ---
+TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")  # ضع توكن البوت في متغير البيئة
+bot = telebot.TeleBot(8671751264:AAGN_ypWKW2jZxUX7A1Fylz2KWwixd2X9GE)
+
+# --- إعداد Flask ---
+app = Flask('')
+
+@app.route('/')
+def home():
+    return "بوت الأذكار يعمل بنجاح!"
+
+def run_flask():
+    app.run(host='0.0.0.0', port=8080, debug=False)
+
+# --- قائمة الأذكار ---
+azkar = [
+    "سبحان الله وبحمده", 
+    "أستغفر الله وأتوب إليه", 
+    "لا إله إلا الله وحده لا شريك له", 
+    "اللهم صل وسلم على نبينا محمد",
+    "الحمد لله حمداً كثيراً",
+    "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ"
+]
+
+# --- متغيرات التحكم ---
+is_running = True
+sleep_time = 7200  # 120 دقيقة افتراضياً
+chat_ids_file = "chats.json"
+
+# --- تحميل المحادثات من ملف ---
+try:
+    with open(chat_ids_file, "r") as f:
+        chat_ids = set(json.load(f))
+except:
+    chat_ids = set()
+
+# --- حفظ المحادثات تلقائيًا ---
+def save_chats():
+    with open(chat_ids_file, "w") as f:
+        json.dump(list(chat_ids), f)
+
+# --- أوامر البوت ---
+@bot.message_handler(commands=['start'])
+def start(message):
+    global is_running
+    is_running = True
+    chat_ids.add(message.chat.id)
+    save_chats()
+    welcome_text = (
+        "مرحبا انا بوت اذكارك ✨️\n"
+        "انا هنا لأذكرك في ذكر الله عز و جل\n"
+        "[سورة الأحزاب آية 35]\n\n"
+        "ارسل /start للبدء\n"
+        "ارسل /stop للإيقاف\n"
+        "ارسل /time متبوعاً بالدقائق لتغيير الوقت، مثال: /time 30\n"
+        "الوقت الافتراضي هو 120 دقيقة\n\n"
+        "⚠️ ملاحظة: لأعمل في المجموعات أو القنوات يجب أن أعطى صلاحيات"
+    )
+    bot.reply_to(message, welcome_text)
+
+@bot.message_handler(commands=['stop'])
+def stop_bot(message):
+    global is_running
+    is_running = False
+    bot.reply_to(message, "تم إيقاف البوت بنجاح ⚠️")
+
+@bot.message_handler(commands=['time'])
+def change_time(message):
+    global sleep_time
+    try:
+        args = message.text.split()
+        if len(args) > 1:
+            minutes = int(args[1])
+            sleep_time = minutes * 60
+            bot.reply_to(message, f"تم تغيير الوقت إلى ({minutes} دقيقة) بنجاح ⚠️")
+        else:
+            bot.reply_to(message, "يرجى إرسال الوقت بالدقائق، مثال: /time 30")
+    except ValueError:
+        bot.reply_to(message, "خطأ! يرجى إدخال رقم صحيح للدقائق.")
+
+# --- حلقة إرسال الأذكار ---
+def send_azkar_loop():
+    while True:
+        if is_running and chat_ids:
+            for chat_id in list(chat_ids):
+                try:
+                    bot.send_message(chat_id, random.choice(azkar))
+                except Exception as e:
+                    print(f"Error sending message to {chat_id}: {e}")
+        time.sleep(sleep_time)
+
+# --- تشغيل النظام ---
+if __name__ == "__main__":
+    Thread(target=run_flask).start()  # تشغيل Flask
+    Thread(target=send_azkar_loop).start()  # تشغيل حلقة الأذكار
+    print("Bot is starting...")
+    bot.polling(none_stop=True)
